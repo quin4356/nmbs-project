@@ -2,8 +2,8 @@ name: fetch-realtime
 
 on:
   schedule:
-    # elke 30 min: private repo heeft 2000 gratis Actions-minuten per maand, elke run telt als minstens 1 minuut
-    - cron: "*/30 * * * *"
+    # elke 5 min (kortste interval van GitHub); kan alleen gratis omdat de repo public is
+    - cron: "*/5 * * * *"
   workflow_dispatch:
 
 permissions:
