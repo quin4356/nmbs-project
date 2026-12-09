@@ -1,0 +1,34 @@
+name: fetch-realtime
+
+on:
+  schedule:
+    # elke 30 min: private repo heeft 2000 gratis Actions-minuten per maand, elke run telt als minstens 1 minuut
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: fetch-realtime
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Snapshot ophalen en committen
+        env:
+          NMBS_KEY: ${{ secrets.NMBS_KEY }}
+        run: |
+          mkdir -p data/realtime
+          f="data/realtime/rt_$(TZ=Europe/Brussels date +%Y%m%d_%H%M%S).json"
+          curl -sf --max-time 60 -H "Ocp-Apim-Subscription-Key: $NMBS_KEY" \
+            "https://api-management-opendata-production.azure-api.net/api/gtfs/feed/nmbssncb/rt/trip-update/?format=json" -o "$f"
+          jq -e '.header.timestamp' "$f" > /dev/null
+          gzip "$f"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/realtime
+          git commit -m "realtime snapshot $(basename "$f")"
+          git pull --rebase
+          git push

@@ -1,0 +1,9 @@
+.env
+logs/
+*.pbix
+backup_voor_test.sql
+data/static/
+# lokale snapshots blijven lokaal; de workflow bewaart .json.gz
+data/realtime/*.json
+data/realtime/*.tmp
+__pycache__/
