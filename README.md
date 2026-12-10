@@ -207,3 +207,13 @@ Voor vragen: contacteer de lector Bruno Hermans.
 
 **Laatste update**: 11 november 2026  
 **Versie**: 1.0
+
+## Automatisch elke 5 minuten (cron-job.org)
+GitHub's eigen cron slaat runs vaak over. Daarom start cron-job.org de workflow elke 5 minuten.
+1. GitHub → Settings → Developer settings → Fine-grained tokens → nieuw token, alleen voor `nmbs-project`, permissie **Actions: Read and write**.
+2. cron-job.org → nieuwe cronjob:
+   - URL: `https://api.github.com/repos/quin4356/nmbs-project/actions/workflows/fetch.yml/dispatches`
+   - Schema: elke 5 minuten
+   - Methode: `POST`, body: `{"ref":"main"}`
+   - Headers: `Authorization: Bearer <token>`, `Accept: application/vnd.github+json`, `Content-Type: application/json`
+3. Controleer in het tabblad **Actions** dat er elke 5 minuten een run komt.

@@ -2,33 +2,57 @@ name: fetch-realtime
 
 on:
   schedule:
-    # elke 5 min (kortste interval van GitHub); kan alleen gratis omdat de repo public is
+    # GitHub-cron is onbetrouwbaar (vaak overgeslagen); dit is enkel een reserve.
+    # De echte trigger komt elke 5 min van cron-job.org via workflow_dispatch.
     - cron: "*/5 * * * *"
   workflow_dispatch:
 
 permissions:
   contents: write
 
-concurrency: fetch-realtime
+concurrency:
+  group: fetch-realtime
+  cancel-in-progress: false
 
 jobs:
   fetch:
     runs-on: ubuntu-latest
+    timeout-minutes: 4
     steps:
       - uses: actions/checkout@v4
-      - name: Snapshot ophalen en committen
+
+      - name: Snapshot ophalen
+        id: fetch
         env:
           NMBS_KEY: ${{ secrets.NMBS_KEY }}
         run: |
           mkdir -p data/realtime
+          tmp=$(mktemp)
+          curl -sf --retry 2 --max-time 60 -H "Ocp-Apim-Subscription-Key: $NMBS_KEY" \
+            "https://api-management-opendata-production.azure-api.net/api/gtfs/feed/nmbssncb/rt/trip-update/?format=json" -o "$tmp"
+          ts=$(jq -e '.header.timestamp' "$tmp")
+          # zelfde snapshot als vorige keer? dan niets opslaan (spaart ruimte)
+          if [ -f data/realtime/last_ts.txt ] && [ "$(cat data/realtime/last_ts.txt)" = "$ts" ]; then
+            echo "Zelfde snapshot ($ts), overgeslagen."
+            echo "new=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           f="data/realtime/rt_$(TZ=Europe/Brussels date +%Y%m%d_%H%M%S).json"
-          curl -sf --max-time 60 -H "Ocp-Apim-Subscription-Key: $NMBS_KEY" \
-            "https://api-management-opendata-production.azure-api.net/api/gtfs/feed/nmbssncb/rt/trip-update/?format=json" -o "$f"
-          jq -e '.header.timestamp' "$f" > /dev/null
+          mv "$tmp" "$f"
           gzip "$f"
+          echo "$ts" > data/realtime/last_ts.txt
+          echo "file=$(basename "$f").gz" >> "$GITHUB_OUTPUT"
+          echo "new=true" >> "$GITHUB_OUTPUT"
+
+      - name: Committen en pushen
+        if: steps.fetch.outputs.new == 'true'
+        run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/realtime
-          git commit -m "realtime snapshot $(basename "$f")"
-          git pull --rebase
-          git push
+          git commit -m "realtime snapshot ${{ steps.fetch.outputs.file }}"
+          for i in 1 2 3; do
+            git pull --rebase && git push && exit 0
+            sleep $((i * 5))
+          done
+          exit 1
